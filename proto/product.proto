@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package product;
+
+message Product {
+  int32 id = 1;
+  string name = 2;
+  double price = 3;
+  string category = 4;
+}
+
+message GetProductByIdRequest {
+  int32 id = 1;
+}
+
+message GetProductByIdResponse {
+  Product product = 1;
+}
+
+service ProductService {
+  rpc GetProductById(GetProductByIdRequest) returns (GetProductByIdResponse);
+}

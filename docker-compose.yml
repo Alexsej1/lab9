@@ -1,0 +1,152 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Databases
+  user-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - user_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  product-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: products
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - product_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5434:5432"
+    volumes:
+      - inventory_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # Services
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      - user-db
+      - rabbitmq
+    environment:
+      DB_NAME: users
+      DB_USER: postgres
+      DB_PASS: password
+      DB_HOST: user-db
+      DB_PORT: 5432
+      HTTP_PORT: 8000
+      GRPC_PORT: 50050
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+      SECRET_KEY: secret
+      WEBHOOK_SECURITY: http://user-service:8000/webhook/security
+    networks:
+      - app-network
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    container_name: product-service
+    ports:
+      - "8001:8001"
+    depends_on:
+      - product-db
+      - rabbitmq
+    environment:
+      DB_NAME: products
+      DB_USER: postgres
+      DB_PASS: password
+      DB_HOST: product-db
+      DB_PORT: 5432
+      HTTP_PORT: 8001
+      GRPC_PORT: 50051
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      SECRET_KEY: secret
+      WEBHOOK_MARKETING: http://product-service:8001/webhook/marketing
+    networks:
+      - app-network
+
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8002:8002"
+    depends_on: 
+      inventory-db: 
+        condition: service_started  
+      user-service: 
+        condition: service_started 
+      product-service: 
+        condition: service_started 
+      rabbitmq: 
+        condition: service_healthy
+    environment:
+      DB_NAME: inventory
+      DB_USER: postgres
+      DB_PASS: password
+      DB_HOST: inventory-db
+      DB_PORT: 5432
+      HTTP_PORT: 8002
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+      SECRET_KEY: secret
+      USER_GRPC_URL: user-service:50050
+      PRODUCT_GRPC_URL: product-service:50051
+      WEBHOOK_NOTIFICATION:  http://inventory-service:8002/webhook/notifications
+    networks:
+      - app-network
+
+volumes:
+  user_db_data:
+  product_db_data:
+  inventory_db_data:
+  rabbitmq_data:
+
+networks:
+  app-network:
+    driver: bridge

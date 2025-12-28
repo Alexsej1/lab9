@@ -1,0 +1,12 @@
+uvicorn
+fastapi
+grpcio
+protobuf
+sqlalchemy
+asyncpg
+faststream[rabbit]
+httpx
+itsdangerous
+grpcio-tools
+pyjwt
+bcrypt
